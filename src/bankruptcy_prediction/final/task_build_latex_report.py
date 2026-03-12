@@ -29,6 +29,11 @@ def _report_tex_path() -> Path:
     return _repo_root() / "documents" / "report.tex"
 
 
+def _refs_bib_path() -> Path:
+    """Return the path to documents/refs.bib."""
+    return _repo_root() / "documents" / "refs.bib"
+
+
 def _pdflatex_path() -> Path:
     """Return the resolved pdflatex executable path."""
     found = shutil.which("pdflatex")
@@ -69,7 +74,10 @@ def _run_bibtex(*, bibtex: Path, aux_stem: str) -> None:
     env = dict(os.environ)
     bibinputs = str((_repo_root() / "documents").resolve())
     existing = env.get("BIBINPUTS", "")
-    env["BIBINPUTS"] = f"{bibinputs}:{existing}" if existing else f"{bibinputs}:"
+    sep = os.pathsep
+    env["BIBINPUTS"] = (
+        f"{bibinputs}{sep}{existing}" if existing else f"{bibinputs}{sep}"
+    )
 
     cmd = [str(bibtex), aux_stem]
     proc = subprocess.run(
@@ -89,6 +97,7 @@ def _run_bibtex(*, bibtex: Path, aux_stem: str) -> None:
 
 DEPENDS_ON: dict[str, Path] = {
     "report_tex": _report_tex_path(),
+    "refs_bib": _refs_bib_path(),
     "table_model_performance": LATEX_TABLES_DIR / "table_model_performance.tex",
     "table_crisis": LATEX_TABLES_DIR / "table_crisis.tex",
     "failure_counts_by_year": LATEX_TABLES_DIR / "failure_counts_by_year.tex",
@@ -115,7 +124,12 @@ def task_build_latex_report(
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
     tex = depends_on["report_tex"]
+    bib = depends_on["refs_bib"]
+
     validate_latex_inputs(tex_path=tex)
+    if not bib.exists():
+        msg = f"Missing bibliography file: {bib}"
+        raise FileNotFoundError(msg)
 
     pdflatex = _pdflatex_path()
     bibtex = _bibtex_path()

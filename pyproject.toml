@@ -105,7 +105,6 @@ tectonic = "*"
 
 [tool.pixi.pypi-dependencies]
 bankruptcy_prediction = { path = ".", editable = true }
-pdbp = "*"
 tabulate = "*"
 
 [tool.pixi.tasks]
