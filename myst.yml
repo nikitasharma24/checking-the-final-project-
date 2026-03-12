@@ -1,0 +1,29 @@
+---
+# See docs at: https://mystmd.org/guide/frontmatter
+version: 1
+project:
+  id: template-project
+  title: >
+    Predicting Corporate Bankruptcy: A Comparative Analysis of Classical Statistical
+    and Neural Network Models with Crisis-Period Evidence from Compustat (2000–2025).
+  description: Template for reproducible research projects in economics
+  authors:
+    - name: Momen Ismail
+      affiliations: [University of Bonn]
+      email: janedoe@example-university.de
+  keywords: [economics, reproducible research]
+  toc:
+    - file: documents/paper.md
+  exports:
+    - format: pdf
+      template: arxiv_nips
+      articles: documents/paper.md
+      parts:
+        abstract: abstract
+      bibtex: documents/refs.bib
+  exclude: [documents/presentation.md, documents/tables/*, documents/public/*]
+site:
+  template: book-theme
+  options:
+    favicon: null
+    logo: null

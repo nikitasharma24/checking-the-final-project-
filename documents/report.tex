@@ -1,0 +1,868 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage[
+    hidelinks,
+    pdfborder={0 0 0}
+]{hyperref}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{adjustbox}
+\usepackage{setspace}
+\usepackage{titlesec}
+
+\titleformat{\section}
+{\large\bfseries}
+{\thesection.}{0.7em}{}
+
+\titleformat{\subsection}
+{\normalsize\bfseries}
+{\thesubsection}{0.7em}{}
+
+\title{\LARGE\textbf{Corporate Bankruptcy Prediction Models}\\[0.4em]
+\large A Comparison Using Compustat North America, 2000--2025}
+
+\author{Momen Ismail}
+\date{March 2026}
+
+\begin{document}
+
+\onehalfspacing
+
+\maketitle
+
+\begin{abstract}
+Predicting corporate financial distress is a central problem in empirical
+corporate finance and risk management. This study compares classical
+accounting-based bankruptcy prediction models with modern machine learning
+benchmarks in a unified and fully reproducible empirical pipeline. Using
+Compustat North America Fundamentals Annual data for U.S. industrial firms over
+the period 2000--2025, we evaluate three canonical distress scores---Altman
+Z-score, Ohlson O-score, and the Zmijewski score---against trained statistical
+models including logistic regression, probit regression, and a feed-forward
+neural network.
+
+Corporate failure is defined using Compustat deletion information, where a
+firm-year observation is labeled as failed if the deletion reason indicates
+bankruptcy or liquidation and the deletion date occurs within one year after
+the fiscal reporting date. This forward-looking definition ensures that
+prediction models rely only on information available at the time of prediction
+and avoids look-ahead bias.
+
+The empirical setting is characterized by extreme class imbalance: the final
+sample contains 114,621 firm-year observations but only 92 observed failures.
+Consequently, model performance is evaluated primarily using ranking metrics
+such as ROC-AUC, PR-AUC, and screening measures including Recall@Top1\% and
+Recall@Top5\%.
+
+The results show that classical accounting-based distress scores outperform the
+trained machine learning models when all approaches are restricted to the same
+limited set of accounting predictors. The Ohlson score achieves the highest
+overall ranking performance with ROC-AUC of approximately 0.81, followed by the
+Zmijewski score (0.78) and the Altman Z-score (0.76). In contrast, the trained
+logit, probit, and neural network models achieve substantially lower ROC-AUC
+values between 0.55 and 0.60. Screening metrics reveal similar patterns: the
+Ohlson model captures the largest share of failures within the highest-risk
+observations, identifying roughly 16\% of failures within the top 5\% of
+predicted risk.
+
+Overall, the findings suggest that economically structured distress scores
+remain highly effective ranking tools in rare-event environments with limited
+predictor information. The results also illustrate that increased model
+flexibility alone does not guarantee improved predictive performance when the
+available feature set is narrow.
+\end{abstract}
+
+%------------------------------------------------
+
+\newpage
+\tableofcontents
+\newpage
+
+%------------------------------------------------
+
+\section{Introduction}
+
+Predicting corporate financial distress is a central problem in empirical
+corporate finance and risk management. A large literature has proposed
+accounting-based models that use financial ratios to identify firms at risk of
+bankruptcy or liquidation. At the same time, more flexible statistical and
+machine learning methods are now widely used in prediction problems and may
+offer potential gains when sufficiently informative predictors are available.
+
+This study compares classical accounting-based bankruptcy prediction models
+with trained benchmark models in a common empirical framework. The analysis is
+designed to answer not only which models perform best on average, but also
+whether their predictive accuracy changes across economic environments and over
+time.
+
+\paragraph{Research question.}
+The central research question of this study is: How accurately do established
+bankruptcy prediction models identify financially distressed firms, and how
+does their predictive accuracy change over time and during major economic
+crises such as the Global Financial Crisis and the COVID-19 crisis?
+
+%------------------------------------------------
+\section{Data and Sample Construction}
+
+The analysis uses firm-level accounting and market data from the Compustat
+North America Fundamentals Annual database. The sample is constructed using
+standard filters commonly applied in the financial distress literature. We
+restrict the data to industrial firms (\texttt{indfmt=INDL}), standard-format
+observations (\texttt{datafmt=STD}), consolidated financial statements
+(\texttt{consol=C}), and firms reporting in U.S. dollars
+(\texttt{curcd=USD}). Both active and inactive firms
+(\texttt{costat} $\in \{A,I\}$) are retained in order to reduce
+survivorship bias.
+
+Financial institutions are excluded because their balance-sheet structures
+differ substantially from those of non-financial firms. Following the
+conventional approach in the literature, firms with SIC codes greater than
+or equal to 6000 are therefore removed from the sample.
+
+The study covers fiscal years 2000--2025. After data cleaning, validation,
+and construction of the required financial ratios, the final sample contains
+114{,}621 firm-year observations representing 11{,}725 unique firms.
+
+\paragraph{Rare-event setting.}
+Corporate bankruptcy is an extremely rare outcome in large firm-year panels.
+In the final dataset, only 92 observations correspond to a failure event,
+implying a failure rate of approximately 0.080\%. This extreme class
+imbalance has important implications for model evaluation. In particular,
+precision--recall metrics are mechanically small, and performance measures
+calculated for individual years can become unstable when the number of
+observed failures is very low.
+
+%------------------------------------------------
+\section{Failure Definition}
+
+The dependent variable is a forward-looking bankruptcy indicator constructed
+using Compustat deletion information. A firm-year observation $(i,t)$ is
+classified as a failure if the firm is removed from the database due to
+bankruptcy or liquidation shortly after the fiscal reporting date.
+
+Formally, a firm-year is labeled as a failure when:
+
+\begin{itemize}
+\item the deletion reason \texttt{dlrsn} $\in \{02,03\}$, indicating
+      bankruptcy or liquidation,
+\item the deletion date \texttt{dldte} occurs strictly after the fiscal
+      reporting date \texttt{datadate}, and
+\item the deletion occurs within the following 365 days.
+\end{itemize}
+
+Otherwise the observation is classified as \texttt{failure}$=0$.
+
+This construction ensures that all predictors used in the bankruptcy models
+are observed before the failure event occurs and therefore prevents look-ahead
+bias in the prediction exercise.
+
+%------------------------------------------------
+\section{Bankruptcy Prediction Models}
+
+This study evaluates several widely used approaches for predicting corporate
+bankruptcy. The models represent different methodological traditions in the
+financial distress literature. Specifically, the analysis compares three
+classical accounting-based distress scores---Altman Z-score, Ohlson O-score,
+and the Zmijewski model---with statistical and machine learning benchmarks,
+including logistic regression, probit regression, and a feed-forward neural
+network classifier.
+
+The classical models use fixed coefficients derived from historical studies in
+the bankruptcy literature, whereas the statistical and machine learning models
+estimate parameters directly from the data. All models are implemented using
+the same firm-year panel dataset and evaluated using identical failure
+definitions and performance metrics to ensure comparability.
+
+%------------------------------------------------
+\subsection{Altman Z-score (1968)}
+
+The Altman Z-score, introduced by Altman \cite{Altman68}, is one of the
+earliest and most influential bankruptcy prediction models. It uses
+multivariate discriminant analysis to combine several accounting ratios into a
+single composite distress score.
+
+The original specification is
+
+\[
+Z =
+1.2\frac{WC}{TA}
++
+1.4\frac{RE}{TA}
++
+3.3\frac{EBIT}{TA}
++
+0.6\frac{MVE}{TL}
++
+1.0\frac{Sales}{TA}.
+\]
+
+The five financial ratios capture different dimensions of firm performance:
+
+\begin{itemize}
+\item $WC/TA$ -- working capital relative to total assets, measuring
+      short-term liquidity
+\item $RE/TA$ -- retained earnings relative to total assets, capturing
+      cumulative profitability
+\item $EBIT/TA$ -- operating earnings relative to total assets, measuring
+      operating efficiency
+\item $MVE/TL$ -- market value of equity relative to total liabilities,
+      reflecting leverage
+\item $Sales/TA$ -- sales relative to total assets, measuring asset turnover
+\end{itemize}
+
+Higher values of the Z-score indicate stronger financial health and lower
+bankruptcy risk. In the empirical analysis the score is multiplied by $-1$ so
+that larger values correspond to higher predicted bankruptcy risk.
+
+%------------------------------------------------
+\subsection{Ohlson O-score (1980)}
+
+The Ohlson O-score, introduced by Ohlson \cite{Ohlson80}, estimates
+bankruptcy probability using a logistic regression framework. Unlike the
+Altman model, which produces a linear discriminant score, the Ohlson model
+directly estimates the probability that a firm will enter financial distress.
+
+The model specification is
+
+\[
+\begin{aligned}
+O = &-1.32
+-0.407 \log\left(\frac{TA}{GNP}\right)
++6.03\left(\frac{TL}{TA}\right)  \\
+&-1.43\left(\frac{WC}{TA}\right)
++0.0757\left(\frac{CL}{CA}\right)
+-2.37\left(\frac{NI}{TA}\right) \\
+&-1.83\left(\frac{CF}{TL}\right)
++0.285D_1
+-1.72D_2
+-0.521\Delta NI
+\end{aligned}
+\]
+
+where the explanatory variables capture firm size, leverage, liquidity,
+profitability, and indicators of financial distress such as negative equity
+or persistent losses.
+
+The estimated index is transformed through the logistic function
+
+\[
+P(\text{bankruptcy}) =
+\frac{1}{1 + e^{-O}}
+\]
+
+to obtain a predicted bankruptcy probability between zero and one.
+
+%------------------------------------------------
+\subsection{Zmijewski Model (1984)}
+
+The Zmijewski model, proposed by Zmijewski \cite{Zmijewski84}, uses a
+probit-based approach to bankruptcy prediction with a small set of financial
+ratios.
+
+The model specification is
+
+\[
+X =
+-4.336
+-4.513\left(\frac{NI}{TA}\right)
++5.679\left(\frac{TL}{TA}\right)
++0.004\left(\frac{CA}{CL}\right).
+\]
+
+The explanatory variables capture three key dimensions of financial distress:
+
+\begin{itemize}
+\item profitability ($NI/TA$)
+\item leverage ($TL/TA$)
+\item liquidity ($CA/CL$)
+\end{itemize}
+
+The index is converted into a bankruptcy probability using the cumulative
+distribution function of the standard normal distribution.
+
+%------------------------------------------------
+\subsection{Logit and Probit Models}
+
+In addition to the classical scoring models, logistic regression and probit
+models are estimated directly from the data. These models use the same five
+financial ratios that appear in the Altman specification:
+
+\[
+WC/TA, \quad RE/TA, \quad EBIT/TA, \quad MVE/TL, \quad Sales/TA.
+\]
+
+The logit model estimates bankruptcy probability using the logistic
+transformation
+
+\[
+P(Y=1|X) =
+\frac{1}{1 + e^{-X\beta}}
+\]
+
+while the probit model uses the standard normal cumulative distribution
+function
+
+\[
+P(Y=1|X) = \Phi(X\beta).
+\]
+
+Unlike the classical models, the coefficients $\beta$ are estimated from the
+observed data. Class weights are applied during estimation to partially
+address the extreme class imbalance in the dataset.
+
+%------------------------------------------------
+\subsection{Neural Network Classifier}
+
+Finally, a feed-forward neural network classifier is trained using the same
+five Altman ratios as input features. The neural network provides a flexible
+nonlinear mapping between financial ratios and bankruptcy risk.
+
+The input vector is
+
+\[
+X = (WC/TA, RE/TA, EBIT/TA, MVE/TL, Sales/TA).
+\]
+
+The network consists of two hidden layers with 16 and 8 neurons
+respectively. The hidden layers apply nonlinear activation functions, while
+the output layer uses a sigmoid activation function to produce a predicted
+bankruptcy probability
+
+\[
+P(Y=1|X) = \sigma(W_2 \sigma(W_1 X + b_1) + b_2).
+\]
+
+The model is trained using early stopping and regularization
+($\alpha = 0.0001$) to prevent overfitting.
+
+For comparability across methods, all models are evaluated using a consistent
+risk-score direction in which larger values correspond to higher predicted
+bankruptcy risk.
+
+%------------------------------------------------
+\section{Training and Test Split}
+
+To evaluate predictive performance in a realistic forecasting setting, the
+data are divided into a training period and an out-of-sample test period
+based on fiscal years.
+
+Estimated models (logit, probit, and the neural network) are trained using
+observations from fiscal years 2000--2016. Model performance is then
+evaluated out-of-sample on observations from fiscal years 2017--2025.
+
+A time-based split is used instead of a random train--test partition because
+bankruptcy prediction is inherently a forward-looking task. Random splits can
+introduce information leakage by allowing the model to learn patterns from
+future observations that would not have been available at the time of
+prediction. The chronological split ensures that all predictions are based
+solely on historical information.
+
+Classical scoring models such as the Altman Z-score, Ohlson O-score, and the
+Zmijewski score are deterministic functions of accounting ratios and therefore
+do not require model estimation. These scores are computed for all usable
+firm-year observations and evaluated on the same test period for
+comparability with the estimated models. Because corporate failure is a rare
+event in the sample, evaluation focuses on ranking performance measures such
+as ROC-AUC, PR-AUC, and recall among the highest-risk firms.
+
+%------------------------------------------------
+\section{Evaluation Framework}
+
+Predictive performance is evaluated using ranking-based metrics that are
+appropriate for rare-event prediction problems. Because corporate bankruptcy
+is extremely infrequent in the sample, standard classification accuracy is
+not informative.
+
+ROC-AUC (Area Under the Receiver Operating Characteristic Curve) measures the
+ability of a model to rank distressed firms above non-distressed firms across
+all possible classification thresholds. A value of 0.5 corresponds to random
+ranking, while a value of 1.0 indicates perfect discrimination.
+
+PR-AUC (Area Under the Precision--Recall Curve) focuses on the trade-off
+between precision and recall and is particularly informative when the
+positive class is extremely rare, as in bankruptcy prediction.
+
+In addition to these global metrics, the analysis reports Recall@Top-k
+measures. Recall@Top1\% and Recall@Top5\% measure the fraction of actual
+failures captured among the firms assigned the highest predicted risk scores.
+
+The reported evaluation metrics are therefore:
+
+\begin{itemize}
+\item \textbf{ROC-AUC}
+\item \textbf{PR-AUC}
+\item \textbf{Recall@Top1\%}
+\item \textbf{Recall@Top5\%}
+\end{itemize}
+
+Top-share thresholds are used instead of fixed probability cutoffs because
+failure probabilities are extremely small in the data. Ranking-based metrics
+therefore provide a more meaningful assessment of predictive performance.
+
+\newpage
+
+%------------------------------------------------
+\section{Results}
+
+This section presents the empirical results of the bankruptcy prediction
+analysis. The objective is to compare the predictive performance of classical
+distress scoring models (Altman, Ohlson, and Zmijewski) with several
+estimated benchmarks (logit, probit, and a neural network) using a
+consistent set of accounting-based predictors.
+
+The analysis proceeds in several steps. First, we document the distribution
+of bankruptcy events over time to highlight the rare-event structure of the
+data. Second, we compare the overall predictive performance of the models
+using the evaluation metrics introduced earlier (ROC-AUC, PR-AUC, and recall
+among the highest-risk firms). Third, we examine whether model performance
+changes during major crisis periods, including the Global Financial Crisis
+and the COVID-19 period. Finally, we analyze how predictive performance
+evolves over time at the year level.
+
+Together, these results provide a comprehensive picture of how different
+bankruptcy prediction models perform both in aggregate and across different
+economic environments.
+
+%------------------------------------------------
+\subsection{Failure incidence by year}
+
+\input{bld/08_report/latex_tables/failure_counts_by_year.tex}
+
+Table \ref{tab:failure_counts_by_year} reports the number of firm-year
+observations and the number of recorded bankruptcy events for each fiscal
+year in the sample.
+
+The distribution of failures highlights the extreme rarity of bankruptcy
+events in the data. Although the dataset contains more than one hundred
+thousand firm-year observations, the total number of failures is very small
+and unevenly distributed across time. Several years contain only a handful
+of failures, while other years contain none.
+
+This rare-event structure has important implications for model evaluation.
+When the number of failures in a given year is very small, performance
+metrics that rely on positive observations---particularly precision--recall
+measures---can become unstable or undefined at the annual level. For this
+reason, the primary model comparison focuses on aggregate performance across
+the entire evaluation period rather than relying solely on year-by-year
+metrics.
+
+At the same time, documenting the temporal distribution of failures is
+important for understanding the economic environment in which the models are
+evaluated, especially when comparing performance across crisis and
+non-crisis periods.
+
+%------------------------------------------------
+\subsection{Overall model comparison}
+
+\input{bld/08_report/latex_tables/table_model_performance.tex}
+
+Table \ref{tab:model_performance} reports the overall predictive performance
+of all models evaluated on the out-of-sample period (2017--2025).
+Performance is measured using ROC-AUC, PR-AUC, and recall among the
+highest-risk firm-years. These metrics capture different aspects of
+predictive accuracy: ROC-AUC reflects overall ranking ability, PR-AUC
+focuses on the correct identification of rare failure events, and
+Recall@TopK measures the concentration of true failures among the highest
+predicted risk observations.
+
+\paragraph{Overall ranking performance.}
+Among all models, the Ohlson score achieves the strongest ranking
+performance, with a ROC-AUC of 0.813. This indicates that the model
+correctly ranks a failed firm above a non-failed firm more than 81\% of the
+time. The Zmijewski score also performs well (ROC-AUC = 0.784), followed by
+the Altman Z-score (ROC-AUC = 0.756).
+
+In contrast, the trained baseline models perform substantially worse when
+restricted to the same limited accounting information set. Logistic
+regression and probit achieve ROC-AUC values close to random classification
+(0.552 and 0.558 respectively), while the neural network performs slightly
+better (0.597) but still remains well below the classical distress scores.
+
+These results suggest that the structure embedded in traditional bankruptcy
+scoring models remains highly informative even in a modern sample when only a
+small set of financial ratios is used.
+
+\paragraph{Precision--recall interpretation.}
+PR-AUC values are very small across all models because bankruptcy events are
+extremely rare in the dataset. In such rare-event settings, PR-AUC values
+should be interpreted relative to one another rather than in absolute
+magnitude.
+
+The Zmijewski score achieves the highest PR-AUC (0.00235), closely followed
+by the Ohlson score (0.00233). The Altman Z-score performs slightly worse
+(PR-AUC = 0.00211), while the trained models again lag behind.
+
+The small differences between the classical scores reflect the inherent
+difficulty of identifying extremely rare bankruptcy events using only
+accounting-based predictors.
+
+\paragraph{Screening performance.}
+From a practical perspective, bankruptcy prediction models are often used as
+screening tools to identify firms with elevated distress risk. One useful
+evaluation approach is therefore to examine how many true failures appear
+among the highest-risk observations.
+
+At the Top5\% threshold:
+
+\begin{itemize}
+\item Ohlson identifies 13 failures (Recall@Top5\% = 0.165)
+\item Zmijewski identifies 20 failures (Recall@Top5\% = 0.146)
+\item Altman identifies 9 failures (Recall@Top5\% = 0.111)
+\end{itemize}
+
+The trained baseline models capture only 8--9 failures within the top 5\%
+highest-risk observations, indicating weaker screening ability compared with
+the classical distress scores.
+
+Overall, these results suggest that traditional accounting-based bankruptcy
+scores remain competitive benchmarks for ranking firms by distress risk,
+particularly in rare-event environments where model interpretability and
+robustness are important.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{bld/07_figures/overall_roc_auc_by_model.png}
+\caption{Overall ROC-AUC by model. Ohlson achieves the strongest overall
+ranking performance, followed by Zmijewski and Altman.}
+\label{fig:overall_roc_auc}
+\end{figure}
+
+The ROC-AUC comparison confirms that the classical accounting-based distress
+scores dominate the trained baselines in terms of overall ranking ability.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{bld/07_figures/overall_pr_auc_by_model.png}
+\caption{Overall PR-AUC by model. Although absolute values are small due to
+the rarity of failures, the classical models consistently outperform the
+trained baselines.}
+\label{fig:overall_pr_auc}
+\end{figure}
+
+The PR-AUC results reinforce the same conclusion: even in a highly
+imbalanced setting, the classical distress scores provide better
+identification of failure events than the estimated benchmark models.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{bld/07_figures/overall_recall_top5_by_model.png}
+\caption{Recall@Top5\% by model. Ohlson and Zmijewski capture the largest
+share of failures among the highest-risk observations.}
+\label{fig:overall_recall_top5}
+\end{figure}
+
+The Recall@Top5\% figure highlights the practical screening advantage of the
+classical models, especially Ohlson and Zmijewski, when attention is
+restricted to a small subset of firms with the highest predicted distress
+risk.
+
+%------------------------------------------------
+\subsection{Crisis vs non-crisis performance}
+
+\input{bld/08_report/latex_tables/table_crisis.tex}
+
+Table \ref{tab:crisis_performance} compares predictive performance across
+three different economic environments: the Global Financial Crisis
+(2008--2009), the COVID period (2020--2021), and the non-crisis baseline.
+This comparison is useful because bankruptcy prediction models may perform
+differently when financial distress becomes more widespread or when the
+macroeconomic environment changes sharply.
+
+At the same time, the crisis-period results must be interpreted with
+caution. The number of observed failures within short crisis windows is
+extremely small, which means that year-specific and period-specific
+performance measures can be volatile. In particular, precision--recall
+metrics and Recall@TopK may change substantially even when only a small
+number of failure observations is added or removed.
+
+\paragraph{Global Financial Crisis (2008--2009).}
+During the Global Financial Crisis, the Ohlson score delivers the strongest
+overall ranking performance, with ROC-AUC of 0.864 and PR-AUC of 0.00502.
+Altman also performs relatively well in this period, reaching ROC-AUC of
+0.793. In contrast, the trained benchmark models remain much weaker, with
+logit and probit achieving ROC-AUC values close to 0.51 and 0.52
+respectively.
+
+These results suggest that the classical accounting-based distress scores
+remain informative even during periods of severe aggregate financial stress.
+The advantage of Ohlson is particularly notable, as it appears to maintain
+strong ranking performance even when bankruptcy risk rises across the
+economy.
+
+\paragraph{COVID period (2020--2021).}
+The COVID period presents a much more difficult environment for
+interpretation. Failure counts are extremely low in this window, and several
+models record Recall@TopK values of zero. In such cases, the reported
+metrics should be viewed as descriptive rather than conclusive evidence of
+relative model quality.
+
+Although Altman achieves a high ROC-AUC of 0.929 in this period, this result
+should be interpreted cautiously because it is based on a very small number
+of positive observations. More generally, the COVID-period comparison
+highlights how unstable rare-event performance metrics can become when
+failure incidence is close to zero.
+
+\paragraph{Non-crisis baseline.}
+The non-crisis period provides the most informative benchmark because it
+contains the largest number of usable observations and failures. In this
+baseline environment, the overall ordering of models is broadly similar to
+the aggregate results: Ohlson and Zmijewski remain the strongest performers,
+whereas the trained logit, probit, and neural network models continue to lag
+behind.
+
+Taken together, the crisis and non-crisis comparisons suggest that the
+classical distress scores are not only strong overall performers, but also
+relatively robust across different macroeconomic environments.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{bld/07_figures/roc_auc_by_period.png}
+\caption{ROC-AUC by crisis period. The classical accounting-based models,
+especially Ohlson, maintain stronger ranking performance than the trained
+benchmarks across periods.}
+\label{fig:roc_auc_period}
+\end{figure}
+
+The ROC-AUC comparison confirms that model ranking performance varies across
+economic environments, but the classical models consistently remain among
+the strongest performers.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{bld/07_figures/recall_top5_by_period.png}
+\caption{Recall@Top5\% by crisis period. Screening performance is more
+volatile across short crisis windows because it depends heavily on a very
+small number of failure observations.}
+\label{fig:recall_top5_period}
+\end{figure}
+
+The Recall@Top5\% figure illustrates the instability of screening
+performance in short crisis windows, but it also shows that the classical
+models generally retain stronger screening ability than the trained
+baselines.
+
+%------------------------------------------------
+\subsection{Performance over time}
+
+Figures \ref{fig:roc_auc_year_classical},
+\ref{fig:roc_auc_year_trained}, \ref{fig:pr_auc_year_classical}, and
+\ref{fig:pr_auc_year_trained} show how predictive performance evolves
+across fiscal years. To improve readability, the figures separate
+classical accounting-based distress models (Altman, Ohlson, and
+Zmijewski) from the trained baseline models (logit, probit, and neural
+network). This split highlights the different behavior of the two model
+families over time while avoiding excessive visual clutter in a single
+figure.
+
+These yearly metrics provide a more granular view of model performance and
+allow us to examine whether ranking accuracy changes across different
+economic periods, including the Global Financial Crisis and the COVID
+period.
+
+At the same time, year-by-year performance must be interpreted cautiously.
+Because bankruptcy events are extremely rare, annual performance measures
+are based on a very small number of positive observations. This makes the
+yearly series much more volatile than the aggregate results reported
+earlier. To reduce visual noise in this rare-event setting, the plotted
+series are shown as two-year moving averages, while the underlying
+evaluation metrics remain based on the original yearly values.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{bld/07_figures/roc_auc_by_year_classical.png}
+\caption{ROC-AUC by year for classical accounting-based distress models
+(Altman, Ohlson, and Zmijewski). Shaded areas indicate the Global
+Financial Crisis (2008--2009) and the COVID period (2020--2021). To
+improve readability in this rare-event setting, the yearly series are
+displayed as two-year moving averages.}
+\label{fig:roc_auc_year_classical}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{bld/07_figures/roc_auc_by_year_trained.png}
+\caption{ROC-AUC by year for the trained baseline models (logit, probit,
+and neural network). Shaded areas indicate the Global Financial Crisis
+(2008--2009) and the COVID period (2020--2021). The plotted series are
+shown as two-year moving averages to reduce visual noise caused by the
+very small number of annual bankruptcy observations.}
+\label{fig:roc_auc_year_trained}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{bld/07_figures/pr_auc_by_year_classical.png}
+\caption{PR-AUC by year for classical accounting-based distress models
+(Altman, Ohlson, and Zmijewski). Shaded areas indicate the Global
+Financial Crisis (2008--2009) and the COVID period (2020--2021). Because
+bankruptcy events are extremely rare, the yearly series are displayed as
+two-year moving averages to improve interpretability.}
+\label{fig:pr_auc_year_classical}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{bld/07_figures/pr_auc_by_year_trained.png}
+\caption{PR-AUC by year for the trained baseline models (logit, probit,
+and neural network). Shaded areas indicate the Global Financial Crisis
+(2008--2009) and the COVID period (2020--2021). The plotted series are
+displayed as two-year moving averages to reduce volatility arising from
+the rare-event nature of bankruptcy prediction.}
+\label{fig:pr_auc_year_trained}
+\end{figure}
+
+The PR-AUC series is even more volatile than the ROC-AUC series, which is
+typical in rare-event prediction settings. Because PR-AUC depends directly
+on the identification of the very small number of failure observations, a
+single additional or missed bankruptcy event can generate large
+year-to-year swings. For this reason, the annual PR-AUC figures are best
+interpreted as descriptive diagnostics rather than precise estimates of
+model quality.
+
+Taken together, the yearly figures reinforce the broader conclusion of the
+paper: although performance varies over time and becomes unstable in years
+with very few failures, the classical distress scores generally remain the
+most reliable bankruptcy ranking tools in this dataset.
+
+%------------------------------------------------
+\section{Discussion}
+
+The empirical results highlight the difficulty of predicting corporate
+bankruptcy in large firm-year panels where failure events are extremely
+rare. In such settings, the primary objective of a prediction model is not
+perfect classification but rather the ability to rank a small number of
+failing firms above a large number of non-failing firms. For this reason,
+ranking-based metrics such as ROC-AUC, PR-AUC, and Recall@TopK provide more
+informative evaluation criteria than simple classification accuracy.
+
+Across the entire out-of-sample period (2017--2025), the classical
+accounting distress scores consistently outperform the trained benchmark
+models. In particular, the Ohlson score achieves the strongest overall
+ranking performance, followed by the Zmijewski model and the Altman
+Z-score. These results are notable because all models are evaluated using
+the same limited set of accounting ratios, which suggests that the
+functional structure of the classical distress scores captures important
+information about financial distress risk.
+
+One possible explanation is that these traditional models embed decades of
+economic intuition and empirical refinement. The Altman, Ohlson, and
+Zmijewski scores were designed specifically to capture different dimensions
+of financial distress, including profitability, leverage, liquidity, and
+retained earnings. When the feature space is restricted to a small set of
+accounting ratios, this built-in economic structure can provide a
+substantial advantage over generic machine learning models.
+
+The trained logit, probit, and neural network models perform substantially
+worse in this setting. This does not necessarily imply that machine
+learning approaches are inferior for bankruptcy prediction in general.
+Instead, the results suggest that their performance depends strongly on the
+richness of the available feature set. With a larger number of
+predictors---such as market-based variables, cash-flow measures, or
+macroeconomic indicators---more flexible models may be able to capture
+nonlinear patterns that simple accounting-based scores cannot.
+
+Another important finding is the strong instability of yearly performance
+metrics. Because bankruptcy events are extremely rare, annual ROC-AUC and
+especially PR-AUC values fluctuate substantially over time. This volatility
+is particularly visible in the year-by-year performance figures.
+Consequently, aggregate evaluation over long time windows provides a more
+reliable assessment of model quality than year-by-year comparisons.
+
+Finally, crisis-period analysis shows that model performance can vary across
+macroeconomic environments. During the Global Financial Crisis, the
+classical distress scores remain strong predictors of failure risk, while
+results during the COVID period are harder to interpret due to extremely
+low failure counts. These findings suggest that while accounting-based
+distress measures remain useful screening tools, their predictive
+performance should always be interpreted in the context of the broader
+economic environment.
+
+Overall, the results reinforce the continued relevance of classical
+bankruptcy prediction models as transparent and robust benchmarks for
+financial distress risk assessment.
+
+%------------------------------------------------
+\section{Limitations}
+
+Several limitations of the empirical design should be noted.
+
+First, the strict forward-looking failure definition ensures that the
+prediction task is free of look-ahead bias and data leakage. However, this
+definition also produces a very small number of labeled bankruptcy events
+relative to the total number of firm-year observations. As a consequence,
+the dataset exhibits an extreme class imbalance, which makes evaluation
+metrics such as PR-AUC very small and leads to substantial volatility in
+year-level performance measures.
+
+Second, the analysis intentionally restricts the feature set to a small
+number of accounting ratios in order to maintain comparability with the
+classical distress scores. While this design choice allows for a
+transparent comparison between traditional models and trained benchmarks,
+it likely limits the performance of the logit, probit, and neural network
+models. More flexible models typically benefit from a richer feature space
+that includes additional financial indicators, market-based variables, or
+macroeconomic information.
+
+Third, crisis-window analysis is constrained by the small number of
+failures observed within short time periods. In particular, during the
+COVID period the number of bankruptcies in the sample is extremely low,
+which makes period-level performance metrics unstable and difficult to
+interpret.
+
+Future research could address these limitations by expanding the predictor
+set, incorporating market-based information such as equity returns or
+volatility measures, and exploring alternative methods for handling severe
+class imbalance, including resampling techniques or cost-sensitive
+learning approaches.
+
+
+%------------------------------------------------
+\section{Conclusion}
+
+This study examines the performance of several classical and statistical
+approaches to corporate bankruptcy prediction using firm-level data from
+Compustat North America covering the period 2000--2025. The analysis
+compares three well-established accounting-based distress scores---Altman
+(1968), Ohlson (1980), and Zmijewski (1984)---with trained logit, probit,
+and neural network models within a unified empirical evaluation framework.
+
+The empirical results show that the classical distress scores consistently
+outperform the trained benchmark models when all approaches are restricted
+to the same small set of accounting ratios. In particular, the Ohlson score
+achieves the strongest overall ranking performance, followed by the
+Zmijewski model and the Altman Z-score. These results highlight the
+continued relevance of economically motivated distress indicators that
+capture profitability, liquidity, leverage, and accumulated earnings.
+
+The analysis also illustrates the challenges inherent in bankruptcy
+prediction. Failure events are extremely rare in the dataset, which makes
+traditional classification metrics less informative and leads to strong
+volatility in year-by-year performance measures. For this reason, the
+evaluation focuses on ranking-based metrics such as ROC-AUC, PR-AUC, and
+Recall@TopK. Crisis-period analysis further shows that model performance
+can vary across macroeconomic environments, although short crisis windows
+contain too few failures to draw strong conclusions.
+
+More broadly, the findings suggest that simple and interpretable accounting
+distress scores remain strong baseline tools for identifying financially
+vulnerable firms. At the same time, future work could extend the analysis
+by incorporating richer feature sets---including market-based indicators,
+cash-flow variables, and macroeconomic information---which may allow more
+flexible machine learning models to capture additional nonlinear patterns
+in distress risk.
+
+All results in this study are generated through a fully reproducible Python
+pipeline implemented using \texttt{pixi}, \texttt{pytask}, and automated
+testing.
+
+\newpage
+
+%------------------------------------------------
+\nocite{*}
+\bibliographystyle{apalike}
+\bibliography{refs}
+
+\end{document}
